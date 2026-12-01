@@ -61,7 +61,14 @@ Questions asked from zsh or Bash carry what changed since your last one: directo
 
 ### What gets sent
 
-Only questions go to your AI tool. Lines that run in the shell are never sent. A question carries what changed since your last one: directory, git branch, last exit code, up to 10 recent commands (each cut at 80 characters), and in tmux, screen, iTerm2 and Terminal.app the last 50 lines of visible terminal output. Set `context.output: false` in `~/.lacy/config.yaml` to stop sending terminal output. The other items have no off switch yet ([#97](https://github.com/lacymorrow/lacy/issues/97)). Details in [docs/DOCS.md](docs/DOCS.md#terminal-context).
+Only questions go to your AI tool. Lines that run in the shell are never sent. A question carries what changed since your last one: directory, git branch, last exit code, up to 10 recent commands (each cut at 80 characters), and in tmux, screen, iTerm2 and Terminal.app the last 50 lines of visible terminal output. To send only your question, put this in `~/.lacy/config.yaml` and open a new terminal:
+
+```yaml
+context:
+  enabled: false
+```
+
+To turn off single items, set `context.cwd`, `context.git`, `context.exit_code`, `context.commands` or `context.output` to `false`. Terminal output is a copy of your screen, so turn it off too if the others must stay private. Details in [docs/DOCS.md](docs/DOCS.md#terminal-context).
 
 ## Commands
 

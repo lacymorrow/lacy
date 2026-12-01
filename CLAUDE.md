@@ -145,6 +145,7 @@ Delta tracking:
 - Exit code: only when non-zero AND a shell command ran since the last query.
 - Recent commands: ring buffer (max 10, each truncated at 80 chars), not `fc`/history.
 - Terminal output: captured at query time, ANSI stripped, capped by `context.output_lines` (default 50). tmux/screen checked before terminal emulator APIs. Off with `context.output: false`.
+- Off switches: `context.{enabled,cwd,git,exit_code,commands,output}`, all default true; `enabled: false` overrides the rest. A new context item needs its own key.
 - Counters reset after each query. `/new` calls `_lacy_ctx_reset()`.
 
 Hook chain: accept-line (shell) → `_lacy_ctx_mark_command`; precmd → `_lacy_ctx_on_precmd($?)`; agent query → `_lacy_build_query_context` sets `_LACY_CTX_RESULT` and resets counters. Result variable, not `$()`, so resets persist. zsh and Bash only.
@@ -361,7 +362,7 @@ modes:
 #   queries: false  # true writes ~/.lacy/logs/queries.log (owner-only)
 ```
 
-Keys read (`_lacy_config_var_for`): `agent_tools.active`, `agent_tools.custom_command`, `agent_tools.claude_model` (default `haiku`; empty keeps the default; adds `--model` to every claude call and the keeper argv; claude only), `modes.default`, `preheat.eager`, `preheat.server_port`, `preheat.claude_idle_minutes`, `context.output`, `context.output_lines`, `spinner.style` (`braille` default, `ascii`), `display.commands` (`summary` default, `off`), `logging.queries`. fish reads only `agent_tools.*` and `modes.default`. An `agent_tools.active` that is not in `LACY_TOOL_LIST` or `custom` prints a warning and falls back to auto-detect.
+Keys read (`_lacy_config_var_for`): `agent_tools.active`, `agent_tools.custom_command`, `agent_tools.claude_model` (default `haiku`; empty keeps the default; adds `--model` to every claude call and the keeper argv; claude only), `modes.default`, `preheat.eager`, `preheat.server_port`, `preheat.claude_idle_minutes`, `context.enabled`, `context.cwd`, `context.git`, `context.exit_code`, `context.commands`, `context.output`, `context.output_lines`, `spinner.style` (`braille` default, `ascii`), `display.commands` (`summary` default, `off`), `logging.queries`. fish reads only `agent_tools.*` and `modes.default`. An `agent_tools.active` that is not in `LACY_TOOL_LIST` or `custom` prints a warning and falls back to auto-detect.
 
 Parser: flat YAML subset. Only direct children of a top-level section. One matching outer quote pair removed. `#` starts a comment only at value start or after whitespace, never inside quotes. `null` / `~` = empty. Unknown keys ignored. Nothing executed. `lacy_config_set` rewrites in place keeping comments and order, writing through the path (symlinks stay).
 

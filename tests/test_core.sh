@@ -625,6 +625,62 @@ _lacy_build_query_context "no commands ran"
 result="$_LACY_CTX_RESULT"
 assert_true "no output when no commands ran" _str_not_contains "$result" "[terminal-output]"
 
+# Off switches (GH #97). Drive them through a real config file.
+source "$REPO_DIR/lib/core/config.sh"
+_lacy_test_ctx_with_config() {
+    local saved_cfg="$LACY_SHELL_CONFIG_FILE" tmp
+    tmp=$(mktemp "${TMPDIR:-/tmp}/lacy-test-ctx.XXXXXX")
+    printf 'context:\n' > "$tmp"
+    local kv
+    for kv in "$@"; do printf '  %s\n' "$kv" >> "$tmp"; done
+    LACY_SHELL_CONFIG_FILE="$tmp"
+    lacy_shell_load_config >/dev/null 2>&1
+    LACY_SHELL_CONFIG_FILE="$saved_cfg"
+    command rm -f "$tmp"
+    _LACY_CTX_TERMINAL_CAPTURE_CMD="echo 'SCREEN-TEXT'"
+    _lacy_ctx_reset
+    _lacy_ctx_mark_command "false --flag"
+    _lacy_ctx_on_precmd 3
+    # Run inside the repo so there is always a branch to report
+    local saved_pwd="$PWD"
+    cd "$_lacy_test_ctx_repo" || return
+    _lacy_build_query_context "q"
+    cd "$saved_pwd" || return
+    result="$_LACY_CTX_RESULT"
+}
+_lacy_test_ctx_repo=$(mktemp -d "${TMPDIR:-/tmp}/lacy-test-repo.XXXXXX")
+git -C "$_lacy_test_ctx_repo" init -q
+git -C "$_lacy_test_ctx_repo" -c user.name=t -c user.email=t@example.invalid \
+    -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q --allow-empty -m init
+
+_lacy_test_ctx_with_config
+for _item in "[cwd: " "[git: " "[exit: 3]" "[recent: false --flag]" "SCREEN-TEXT"; do
+    assert_true "default sends ${_item}" _str_contains "$result" "$_item"
+done
+
+for _pair in "cwd|[cwd: " "git|[git: " "exit_code|[exit: " "commands|[recent: " "output|[terminal-output]"; do
+    _off="${_pair%%|*}"
+    _lacy_test_ctx_with_config "${_off}: false"
+    for _other in "cwd|[cwd: " "git|[git: " "exit_code|[exit: " "commands|[recent: " "output|[terminal-output]"; do
+        if [[ "${_other%%|*}" == "$_off" ]]; then
+            assert_true "context.${_off}: false drops it" _str_not_contains "$result" "${_other#*|}"
+        else
+            assert_true "context.${_off}: false keeps ${_other%%|*}" _str_contains "$result" "${_other#*|}"
+        fi
+    done
+done
+
+_lacy_test_ctx_with_config "enabled: false"
+assert_eq "context.enabled: false sends the bare question" "q" "$result"
+_lacy_test_ctx_with_config "enabled: off" "cwd: true" "output: true"
+assert_eq "context.enabled overrides item switches" "q" "$result"
+
+_lacy_test_ctx_with_config
+assert_true "reload restores defaults" _str_contains "$result" "[cwd: "
+
+command rm -rf "$_lacy_test_ctx_repo"
+unset -f _lacy_test_ctx_with_config
+
 # JSON escape helper
 assert_eq "json escape newlines" 'hello\nworld' "$(_lacy_json_escape_str $'hello\nworld')"
 assert_eq "json escape quotes" 'say \"hi\"' "$(_lacy_json_escape_str 'say "hi"')"
