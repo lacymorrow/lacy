@@ -11,6 +11,10 @@ version you can install.
 
 ## [Unreleased]
 
+### Added
+
+- off switches for everything sent with a question: `context.cwd`, `context.git`, `context.exit_code`, `context.commands`, and `context.enabled` for all of it at once (#97)
+
 ## [1.8.29] - 2026-10-18
 
 ### Added

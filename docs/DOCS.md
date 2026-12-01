@@ -93,6 +93,22 @@ Questions asked from zsh or Bash start with whatever changed since your last que
 
 Recent commands come from Lacy's own list, not shell history, so earlier questions are not included. `/new` clears the context so the next question sends all of it.
 
+Each item has an off switch in `~/.lacy/config.yaml`. All are on by default.
+
+```yaml
+context:
+  enabled: true     # false sends only your question
+  cwd: true         # [cwd: ...]
+  git: true         # [git: ...]
+  exit_code: true   # [exit: ...]
+  commands: true    # [recent: ...]
+  output: true      # [terminal-output]
+```
+
+`true`, `yes` and `on` keep an item on. Any other value turns it off, and a key left empty or missing stays on. Open a new terminal after editing the file.
+
+Terminal output is whatever is on your screen, so it can show your directory, branch or commands even when those switches are off. Set `output: false` too if they must not be sent. The switches cover what Lacy adds to a question. Your AI tool runs on your machine and may read files, the directory or git on its own.
+
 ## Configuration
 
 `~/.lacy/config.yaml` is created on first load:
@@ -128,6 +144,11 @@ modes:
 | `preheat.eager`              | `false`   | Start the lash or opencode background server, or the kept claude, when the shell loads |
 | `preheat.server_port`        | `4096`    | Port for that server                                       |
 | `preheat.claude_idle_minutes` | `15`     | Keep claude running between questions for this long after the last one. `0` starts claude for every question |
+| `context.enabled`            | `true`    | `false` sends questions with no context at all (see [Terminal context](#terminal-context)) |
+| `context.cwd`                | `true`    | Include the current directory                              |
+| `context.git`                | `true`    | Include the git branch                                     |
+| `context.exit_code`          | `true`    | Include the last failed command's exit code                |
+| `context.commands`           | `true`    | Include recent shell commands                              |
 | `context.output`             | `true`    | Include visible terminal output with questions             |
 | `context.output_lines`       | `50`      | Maximum lines of terminal output                           |
 | `spinner.style`              | `braille` | `ascii` for terminals without Unicode                      |
