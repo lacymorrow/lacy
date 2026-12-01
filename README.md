@@ -7,12 +7,18 @@
   </a>
 </p>
 
-Talk to your shell. Commands run in your shell, and questions go to the AI coding tool you already use.
+Talk to your shell. Commands run in your shell, and questions go to the AI CLI you already have: claude, codex, gemini, opencode, aider and more. No new subscription, no new app.
+
+Lacy is [FSL-1.1-MIT](LICENSE): source-available, and each release becomes MIT after two years.
 
 ```
 ? what files are here      answered by your AI tool
 $ ls -la                   runs in your shell
 ```
+
+<p align="center">
+  <img src="docs/demo-full.gif" alt="Lacy in a terminal: the prompt mark and mode badge change as you type" width="720">
+</p>
 
 ## Install
 
@@ -30,13 +36,13 @@ brew install lacymorrow/tap/lacy
 
 </details>
 
-The installer fetches the latest release and asks at most one question. With one AI tool installed it asks nothing. It asks which to use if you have several, and offers to install [lash](https://lash.lacy.sh) if you have none. Open a new terminal when it's done.
+The installer fetches the latest release and asks at most one question. With one AI tool installed it asks nothing. It asks which to use if you have several, and offers to install [lash](https://lash.lacy.sh), an optional AI coding agent for the terminal from the same author, if you have none. Open a new terminal when it's done.
 
 Lacy runs in zsh, Bash 4+ and fish on macOS, Linux and WSL. It works with lash, claude, opencode, gemini, codex, hermes, copilot, goose, aider, or a command you choose.
 
 ## How it works
 
-Lacy picks a destination when you press Enter. That step doesn't use AI: it checks word lists and whether the first word is a command.
+Lacy picks a destination when you press Enter. That step does not use AI. It checks word lists and whether the first word is a command, so it is instant, costs no tokens, and a typed command never reaches a model by accident.
 
 | Input                            | Goes to | Why                                     |
 | -------------------------------- | ------- | --------------------------------------- |
@@ -52,6 +58,10 @@ In zsh, a mark after your prompt shows where the line will go as you type: `$` f
 Sometimes a real command gets a sentence for arguments, like `make sure the tests pass`. It runs in the shell, and if it fails, Lacy suggests `@ make sure the tests pass` as your next line. zsh shows that as gray text (Right arrow or Tab takes it, Enter sends it). Bash prints it above the prompt. Nothing goes to the agent until you send it.
 
 Questions asked from zsh or Bash carry what changed since your last one: directory, git branch, recent commands, the last exit code, and the visible terminal output in tmux, screen, iTerm2 and Terminal.app.
+
+### What gets sent
+
+Only questions go to your AI tool. Lines that run in the shell are never sent. A question carries what changed since your last one: directory, git branch, last exit code, up to 10 recent commands (each cut at 80 characters), and in tmux, screen, iTerm2 and Terminal.app the last 50 lines of visible terminal output. Set `context.output: false` in `~/.lacy/config.yaml` to stop sending terminal output. The other items have no off switch yet ([#97](https://github.com/lacymorrow/lacy/issues/97)). Details in [docs/DOCS.md](docs/DOCS.md#terminal-context).
 
 ## Commands
 
