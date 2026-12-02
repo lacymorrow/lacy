@@ -1,6 +1,6 @@
 {
   "name": "lacy",
-  "version": "1.8.29",
+  "version": "1.9.0",
   "private": true,
   "type": "module",
   "description": "Talk to your shell. Commands run, questions go to your AI coding tool.",

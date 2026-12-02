@@ -11,6 +11,8 @@ version you can install.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-02
+
 ### Added
 
 - off switches for everything sent with a question: `context.cwd`, `context.git`, `context.exit_code`, `context.commands`, and `context.enabled` for all of it at once (#97)
@@ -389,7 +391,8 @@ First tagged release. Work on Lacy started on 2025-08-11, and everything below l
 
 - The Python helper and the direct OpenAI and Anthropic API calls the first prototype used.
 
-[Unreleased]: https://github.com/lacymorrow/lacy/compare/v1.8.29...HEAD
+[Unreleased]: https://github.com/lacymorrow/lacy/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/lacymorrow/lacy/compare/v1.8.29...v1.9.0
 [1.8.29]: https://github.com/lacymorrow/lacy/compare/v1.8.28...v1.8.29
 [1.8.27]: https://github.com/lacymorrow/lacy/compare/v1.8.26...v1.8.27
 [1.8.26]: https://github.com/lacymorrow/lacy/compare/v1.8.25...v1.8.26
