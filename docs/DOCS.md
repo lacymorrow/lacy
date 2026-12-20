@@ -93,6 +93,22 @@ Questions asked from zsh or Bash start with whatever changed since your last que
 
 Recent commands come from Lacy's own list, not shell history, so earlier questions are not included. `/new` clears the context so the next question sends all of it.
 
+Each item has an off switch in `~/.lacy/config.yaml`. All are on by default.
+
+```yaml
+context:
+  enabled: true     # false sends only your question
+  cwd: true         # [cwd: ...]
+  git: true         # [git: ...]
+  exit_code: true   # [exit: ...]
+  commands: true    # [recent: ...]
+  output: true      # [terminal-output]
+```
+
+`true`, `yes` and `on` keep an item on. Any other value turns it off, and a key left empty or missing stays on. Open a new terminal after editing the file.
+
+Terminal output is whatever is on your screen, so it can show your directory, branch or commands even when those switches are off. Set `output: false` too if they must not be sent. The switches cover what Lacy adds to a question. Your AI tool runs on your machine and may read files, the directory or git on its own.
+
 ## Configuration
 
 `~/.lacy/config.yaml` is created on first load:
@@ -107,6 +123,9 @@ agent_tools:
 
 modes:
   default: auto  # shell, agent, or auto
+
+# display:
+#   commands: summary  # list the shell commands the agent ran (claude only). off hides them.
 
 # preheat:
 #   eager: false
@@ -125,9 +144,15 @@ modes:
 | `preheat.eager`              | `false`   | Start the lash or opencode background server, or the kept claude, when the shell loads |
 | `preheat.server_port`        | `4096`    | Port for that server                                       |
 | `preheat.claude_idle_minutes` | `15`     | Keep claude running between questions for this long after the last one. `0` starts claude for every question |
+| `context.enabled`            | `true`    | `false` sends questions with no context at all (see [Terminal context](#terminal-context)) |
+| `context.cwd`                | `true`    | Include the current directory                              |
+| `context.git`                | `true`    | Include the git branch                                     |
+| `context.exit_code`          | `true`    | Include the last failed command's exit code                |
+| `context.commands`           | `true`    | Include recent shell commands                              |
 | `context.output`             | `true`    | Include visible terminal output with questions             |
 | `context.output_lines`       | `50`      | Maximum lines of terminal output                           |
 | `spinner.style`              | `braille` | `ascii` for terminals without Unicode                      |
+| `display.commands`           | `summary` | List the shell commands the agent ran under its answer (see below). `off` hides them |
 | `logging.queries`            | `false`   | Keep a log of your questions (see below)                   |
 
 `tool set <name>` in zsh or Bash writes `agent_tools.active` and prints `Saved to ~/.lacy/config.yaml`, or `Not saved (reason)` if the file cannot be written.
@@ -141,6 +166,24 @@ Lacy uses the AI tool's own login. It does not take API keys.
 ### Background server and sessions
 
 lash and opencode answer through a background `serve` process on `preheat.server_port`, which avoids a cold start on each question. claude and gemini continue the same conversation between questions. `/new` starts over and `/resume` picks up the last saved session, including one from another terminal. `lacy uninstall` stops the background server.
+
+### Commands the agent ran
+
+Lacy is a shell, and the agent runs commands on your machine. Each answer ends with the list of what ran:
+
+```
+  ran:
+    $ ls lib/core/*.sh | wc -l
+    $ which some-missing-tool (failed)
+```
+
+Anything that did not succeed is marked `(failed)`. A command that was blocked for permission is marked the same way, because it also did not succeed.
+
+The list works with claude. Lacy already reads claude's structured output stream, so it takes the commands straight from that stream instead of scraping the printed text. The other tools hand back plain prose with no record of what ran, so they list nothing.
+
+A long command is cut to the width of your terminal. Past ten commands the rest is counted instead of printed (`… 3 more`). A question that ran nothing prints nothing. If you stop an answer with Ctrl+C, there is no list.
+
+Set `display.commands: off` to hide it.
 
 ## Query log
 

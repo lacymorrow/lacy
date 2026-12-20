@@ -15,6 +15,13 @@ _LACY_CTX_REAL_CMD=false
 _LACY_CTX_CMD_BUFFER=()
 _LACY_CTX_CMD_BUFFER_MAX=10
 
+# === State: Off Switches (config: context.*) ===
+_LACY_CTX_ENABLED=true              # context.enabled: false sends the bare question
+_LACY_CTX_CWD_ENABLED=true          # context.cwd
+_LACY_CTX_GIT_ENABLED=true          # context.git
+_LACY_CTX_EXIT_CODE_ENABLED=true    # context.exit_code
+_LACY_CTX_COMMANDS_ENABLED=true     # context.commands
+
 # === State: Terminal Output Capture ===
 _LACY_CTX_TERMINAL_CAPTURE_CMD=""   # Detected at load time; empty = unsupported
 _LACY_CTX_OUTPUT_ENABLED=true       # Toggled via config (context.output)
@@ -140,7 +147,7 @@ _lacy_ctx_sanitize() {
 # for the rest of the session.
 _lacy_ctx_capture_screen_into() {
     _LACY_CTX_SCREEN=""
-    [[ "$_LACY_CTX_OUTPUT_ENABLED" != true ]] && return
+    [[ "$_LACY_CTX_ENABLED" != true || "$_LACY_CTX_OUTPUT_ENABLED" != true ]] && return
     [[ -z "$_LACY_CTX_TERMINAL_CAPTURE_CMD" ]] && return
     [[ "$_LACY_CTX_CAPTURE_DISABLED" == true ]] && return
 
@@ -223,6 +230,7 @@ _lacy_ctx_on_precmd() {
 # Build delta-based context and prepend to query.
 # Sets _LACY_CTX_RESULT to the enriched query (avoids subshell so state resets
 # propagate to the parent). If nothing changed, result is the bare query.
+# Each item has its own switch; _LACY_CTX_ENABLED=false turns off all of them.
 # Format: [cwd: /path] [git: branch] [exit: 1] [recent: cmd1 | cmd2] query
 # With output: ...context header...\n[terminal-output]\n...\n[/terminal-output]\nquery
 # Usage: _lacy_build_query_context "$query"; query="$_LACY_CTX_RESULT"
@@ -234,34 +242,39 @@ _lacy_build_query_context() {
 
     # --- CWD (only if changed) ---
     local cwd="${PWD}"
-    if [[ "$cwd" != "$_LACY_CTX_LAST_CWD" ]]; then
+    if [[ "$_LACY_CTX_ENABLED" == true && "$_LACY_CTX_CWD_ENABLED" == true &&
+          "$cwd" != "$_LACY_CTX_LAST_CWD" ]]; then
         ctx+="[cwd: ${cwd}] "
         _LACY_CTX_LAST_CWD="$cwd"
     fi
 
     # --- Git branch (only if changed) ---
-    local git_branch=""
-    if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-        git_branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
-        # Detached HEAD returns literal "HEAD": fall back to short hash
-        if [[ "$git_branch" == "HEAD" ]]; then
-            git_branch=$(git rev-parse --short HEAD 2>/dev/null)
+    if [[ "$_LACY_CTX_ENABLED" == true && "$_LACY_CTX_GIT_ENABLED" == true ]]; then
+        local git_branch=""
+        if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+            git_branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+            # Detached HEAD returns literal "HEAD": fall back to short hash
+            if [[ "$git_branch" == "HEAD" ]]; then
+                git_branch=$(git rev-parse --short HEAD 2>/dev/null)
+            fi
         fi
-    fi
-    if [[ "$git_branch" != "$_LACY_CTX_LAST_GIT" ]]; then
-        if [[ -n "$git_branch" ]]; then
-            ctx+="[git: ${git_branch}] "
+        if [[ "$git_branch" != "$_LACY_CTX_LAST_GIT" ]]; then
+            if [[ -n "$git_branch" ]]; then
+                ctx+="[git: ${git_branch}] "
+            fi
+            _LACY_CTX_LAST_GIT="$git_branch"
         fi
-        _LACY_CTX_LAST_GIT="$git_branch"
     fi
 
     # --- Last exit code (only if non-zero AND a command ran since last query) ---
-    if (( _LACY_CTX_CMDS_SINCE_QUERY > 0 && _LACY_CTX_LAST_EXIT_CODE != 0 )); then
+    if [[ "$_LACY_CTX_ENABLED" == true && "$_LACY_CTX_EXIT_CODE_ENABLED" == true ]] &&
+       (( _LACY_CTX_CMDS_SINCE_QUERY > 0 && _LACY_CTX_LAST_EXIT_CODE != 0 )); then
         ctx+="[exit: ${_LACY_CTX_LAST_EXIT_CODE}] "
     fi
 
     # --- Recent commands since last query ---
-    if (( _LACY_CTX_CMDS_SINCE_QUERY > 0 )) && [[ ${#_LACY_CTX_CMD_BUFFER[@]} -gt 0 ]]; then
+    if [[ "$_LACY_CTX_ENABLED" == true && "$_LACY_CTX_COMMANDS_ENABLED" == true ]] &&
+       (( _LACY_CTX_CMDS_SINCE_QUERY > 0 )) && [[ ${#_LACY_CTX_CMD_BUFFER[@]} -gt 0 ]]; then
         local cmds=""
         local cmd
         for cmd in "${_LACY_CTX_CMD_BUFFER[@]}"; do

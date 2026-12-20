@@ -145,6 +145,7 @@ Delta tracking:
 - Exit code: only when non-zero AND a shell command ran since the last query.
 - Recent commands: ring buffer (max 10, each truncated at 80 chars), not `fc`/history.
 - Terminal output: captured at query time, ANSI stripped, capped by `context.output_lines` (default 50). tmux/screen checked before terminal emulator APIs. Off with `context.output: false`.
+- Off switches: `context.{enabled,cwd,git,exit_code,commands,output}`, all default true; `enabled: false` overrides the rest. A new context item needs its own key.
 - Counters reset after each query. `/new` calls `_lacy_ctx_reset()`.
 
 Hook chain: accept-line (shell) → `_lacy_ctx_mark_command`; precmd → `_lacy_ctx_on_precmd($?)`; agent query → `_lacy_build_query_context` sets `_LACY_CTX_RESULT` and resets counters. Result variable, not `$()`, so resets persist. zsh and Bash only.
@@ -179,9 +180,11 @@ From `lacy_tool_cmd()` in `lib/core/mcp.sh`. Order in `LACY_TOOL_LIST` is auto-d
 
 lash is an opencode fork by the same author (lash.lacy.sh). Tools handle their own auth. No API keys, no direct API fallback.
 
-Execution paths in `lacy_shell_query_agent()`: server (lash, opencode via background `serve`), claude (`--resume`; with python3 it runs `--output-format stream-json --include-partial-messages` through `lib/core/claude_stream.py`, which prints text as it arrives and hands the final `result` event back, and on Ctrl+C stops where it is and exits 130 with no traceback, keeping the text already printed; without python3 it waits for `--output-format json`), gemini (session), generic (everything else).
+Execution paths in `lacy_shell_query_agent()`: server (lash, opencode via background `serve`), claude (`--resume`; with python3 it runs `--output-format stream-json --include-partial-messages` through `lib/core/claude_stream.py`, which prints text as it arrives, records the shell commands claude ran, and hands the final `result` event back, and on Ctrl+C stops where it is and exits 130 with no traceback, keeping the text already printed; without python3 it waits for `--output-format json`), gemini (session), generic (everything else).
 
 Claude keeper (`lib/core/claude_keeper.py`, `lacy_claude_keeper_*` in preheat.sh): one `claude -p --input-format stream-json --output-format stream-json` process per shell, behind unix socket `~/.lacy/.claude_keeper_<shell pid>.sock` (+ `.pid`, `.cwd`, `.log`), so a question skips claude's ~2s startup (measured: ~1.5s per answer vs ~3.4s). `_lacy_claude_run` sends the question with `claude_keeper.py ask` into `claude_stream.py`; exit 75 (keeper could not take it, nothing printed) falls back to the per-question `claude -p`. Started on the first claude question (or at shell load with `preheat.eager`); started with `--model <agent_tools.claude_model>` (default `haiku`), passed as the keeper's 6th arg. Restarted with `--resume <session>` when `pwd -P` differs from its directory (tools run in claude's cwd). Ctrl+C: the asker hangs up, the keeper sends claude an `interrupt` control_request, the process and conversation stay. Stops on: `preheat.claude_idle_minutes` (default 15, `0` = off) without a question, shell PID gone, claude exit, `/new` (reset_session), `tool set`, shell exit (`lacy_preheat_cleanup`). A stopping keeper removes its files only if `.pid` is still its own; `lacy_claude_keeper_stop` waits for it to exit. Socket bound relative to its dir (104-byte unix path cap). Idle claude ~240 MB RSS. Env changes after start are not seen by claude.
+
+Commands the agent ran (claude only): under the answer, one dim line per shell command, `ran:` then `    $ <command>`. A command whose tool call came back `is_error` is amber and gets ` (failed)`; note that claude reports a permission-blocked call the same way, so `(failed)` means "did not succeed", not always "ran and exited non-zero". Commands come from the `tool_use` blocks in the stream `claude_stream.py` already reads, never from parsing prose, so there is no per-agent output adapter. Only `Bash` calls are listed; `Read` / `Edit` / `Grep` are not shell commands. Each command is flattened to one line and cut to the terminal width with `…`; the ` (failed)` suffix comes out of that budget, so a failed line is no wider than any other and never wraps. Past `LACY_SHOW_COMMANDS_MAX` (10) the rest collapses to `… N more`. Nothing prints when no command ran. Shown on the success path and on both failure paths (a command may have run before the error). `display.commands: off` hides it. The other tools return text only, so they list nothing. The no-python3 claude path has no stream and so lists nothing. An interrupted turn (Ctrl+C) lists nothing: the caller returns on the signal exit code before the block.
 
 Per-query output: no "Using X" line. A tool that exits 0 with no stdout gets the failure frame (`<tool> finished without an answer` + stderr tail); lash/opencode print errors only to stderr. A server reply that is 200 with no text and `.info.error` is shown as `Error from <tool>`. gemini: `_lacy_gemini_signed_in` checks for a login (API key env/.env, non-OAuth auth type, token file in ~/.gemini, macOS keychain `gemini-cli-oauth`) before running, since gemini's sign-in `[Y/n]` would be hidden behind the spinner. Resume hint (`Resume: <cmd>`) only after a failure. No tool installed: one `No AI tool found` message listing an install line per tool, no prompt.
 
@@ -252,7 +255,7 @@ Nushell adapter removed. No `lib/*.zsh` wrappers, no `lib/commands/`.
 
 ### fish (`lib/fish/`)
 
-- Requires fish 3.1+. fish 4 is tested in CI; fish 3 code paths (`\r` key names, no `history append`) are untested.
+- Requires fish 3.1+. fish 4 is tested in CI; fish 3 code paths (`\r` key names, Ctrl+Space via `string unescape -- '\c@'`, no `history append`) are untested. Never write a literal `\c@` token: fish 4.2+ rejects it at parse time, even in a branch that never runs.
 - Commands: `mode [shell|agent|auto|toggle]`, `ask`, `quit`. Ctrl+Space cycles modes. No `tool`, `/new`, `/resume`, terminal context, preheat, reroute, or ghost text.
 - Enter (`bind -M default|insert enter|ctrl-j`, via wrapped `fish_user_key_bindings`): an agent line is rewritten to ` ask '<query>'` and executed as a normal command (Ctrl+C reaches the tool, `$status` set). On fish 4 the typed text is added with `history append` and the rewrite is deleted from history on `fish_postexec`.
 - Pager and history search keep Enter's normal meaning.
@@ -347,6 +350,9 @@ agent_tools:
 modes:
   default: auto  # shell, agent, or auto
 
+# display:
+#   commands: summary  # list the shell commands the agent ran (claude only). off hides them.
+
 # preheat:
 #   eager: false
 #   server_port: 4096
@@ -356,7 +362,7 @@ modes:
 #   queries: false  # true writes ~/.lacy/logs/queries.log (owner-only)
 ```
 
-Keys read (`_lacy_config_var_for`): `agent_tools.active`, `agent_tools.custom_command`, `agent_tools.claude_model` (default `haiku`; empty keeps the default; adds `--model` to every claude call and the keeper argv; claude only), `modes.default`, `preheat.eager`, `preheat.server_port`, `preheat.claude_idle_minutes`, `context.output`, `context.output_lines`, `spinner.style` (`braille` default, `ascii`), `logging.queries`. fish reads only `agent_tools.*` and `modes.default`. An `agent_tools.active` that is not in `LACY_TOOL_LIST` or `custom` prints a warning and falls back to auto-detect.
+Keys read (`_lacy_config_var_for`): `agent_tools.active`, `agent_tools.custom_command`, `agent_tools.claude_model` (default `haiku`; empty keeps the default; adds `--model` to every claude call and the keeper argv; claude only), `modes.default`, `preheat.eager`, `preheat.server_port`, `preheat.claude_idle_minutes`, `context.enabled`, `context.cwd`, `context.git`, `context.exit_code`, `context.commands`, `context.output`, `context.output_lines`, `spinner.style` (`braille` default, `ascii`), `display.commands` (`summary` default, `off`), `logging.queries`. fish reads only `agent_tools.*` and `modes.default`. An `agent_tools.active` that is not in `LACY_TOOL_LIST` or `custom` prints a warning and falls back to auto-detect.
 
 Parser: flat YAML subset. Only direct children of a top-level section. One matching outer quote pair removed. `#` starts a comment only at value start or after whitespace, never inside quotes. `null` / `~` = empty. Unknown keys ignored. Nothing executed. `lacy_config_set` rewrites in place keeping comments and order, writing through the path (symlinks stay).
 
@@ -383,6 +389,7 @@ Telemetry (`lib/core/telemetry.sh`): zsh/Bash send one `first_load` event per in
   it. 244 (#808080) is the floor that stays readable on a light and a dark terminal; `tests/test_core.sh`
   asserts 3:1 contrast, so a darker value fails CI.
 - Output helpers: `lacy_print_color` / `lacy_print_color_n` (honor `NO_COLOR`, print text as-is). Bash adapter: `_lacy_bash_print_color`. fish: `_lacy_sgr`.
+- Terminal width: `lacy_term_cols` (constants.sh). Reads `$COLUMNS`, then `stty size </dev/tty`, then 80. Never `tput cols` inside `$(...)`: stdout is a pipe, ncurses reads the size from stderr, and `2>/dev/null` hides that, so it answers 80 on every terminal.
 - Use `command rm` for internal cleanup (users alias `rm`).
 - Installer uses `printf`, not `echo -e`.
 - Never touch the real `~/.lacy` or rc files in tests: `HOME=$(mktemp -d) LACY_NO_NODE=1 DO_NOT_TRACK=1`.
