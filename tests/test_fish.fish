@@ -241,12 +241,25 @@ assert_eq "user bindings still run" USER_BINDINGS_RAN (fish_user_key_bindings 2>
 source $REPO_DIR/lib/fish/keybindings.fish
 assert_eq "second source does not wrap the wrapper" USER_BINDINGS_RAN (fish_user_key_bindings 2>&1 | string join ,)
 set -l enter_binding
+set -l space_key (string unescape -- '\c@')
+test $_LACY_FISH_MAJOR -ge 4; and set space_key ctrl-space
 if test $_LACY_FISH_MAJOR -ge 4
     set enter_binding (bind -M insert enter 2>/dev/null)
 else
     set enter_binding (bind -M insert \r 2>/dev/null)
 end
 assert_true "Enter bound in vi insert mode" string match -q -- "*_lacy_accept_line*" "$enter_binding"
+for m in default insert
+    set -l space_binding (bind -M $m $space_key 2>/dev/null)
+    assert_true "Ctrl+Space bound in $m mode" string match -q -- "*_lacy_toggle_mode*" "$space_binding"
+end
+# Some fish versions (4.2.1) reject a bare Ctrl+@ token when parsing the file,
+# others accept it. Check the source text so any fish version catches it.
+# Comments and single-quoted strings are dropped first: those are safe.
+set -l bare_tokens (cat $REPO_DIR/lacy.plugin.fish $REPO_DIR/lib/fish/*.fish \
+    | string match -rv '^\s*#' | string replace -ra "'[^']*'" '' \
+    | string match -e -- '\c@')
+assert_eq "no bare Ctrl+@ token in fish sources" "" "$bare_tokens"
 _lacy_remove_bindings >/dev/null
 assert_eq "remove restores user function" USER_BINDINGS_RAN (fish_user_key_bindings 2>&1 | string join ,)
 assert_false "copy removed" functions -q _lacy_user_key_bindings
